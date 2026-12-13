@@ -1,0 +1,4 @@
+[aliases]
+mise = "gh/jdx/mise"
+node = "gh/jdx/mise exec node@latest -- node"
+uv   = "gh/jdx/mise exec uv@latest -- uv"

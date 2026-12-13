@@ -1,0 +1,63 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+/.env
+/mydb.lck
+/mydb.log
+/mydb.properties
+/mydb.script
+/mydb.tmp/
+/mydb.properties.new
+.questions/
+/temp/mydb.log
+/temp/mydb.properties
+/temp/mydb.script
+/googleoauth.txt
+/logs/codelingo.log
+/.learning_material/
+/logs/
+/logs/codelingo.log.2025-09-12.0.log.gz
+/.temp/
+
+### frontendserver (moved from frontendserver/MonkeyCodeLingo/.gitignore) ###
+.env
+__pycache__/
+.venv/
+static.zip
+
+### local data / caches that must not be published ###
+testUsers.csv
+.puppychatter/
+
+### local-only config ###
+Caddyfile

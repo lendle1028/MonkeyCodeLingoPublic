@@ -1,0 +1,101 @@
+@startuml
+skinparam classAttributeIconSize 0
+hide circle
+
+' --- 核心服務與管理層 ---
+
+class UserService {
+  -userDao: UserDao
+  -userAchievementDao: UserAchievementDao
+  -questionService: QuestionService
+  --
+  +findUserById(userId: String): UserBean
+  +getUserMetrics(userName: String, language: String): UserMetricsVO
+}
+
+class QuestionService {
+  -questionGenerators: QuestionGenerators
+  --
+  +generateQuestion(language: String, topic: String, level: int): Question
+}
+
+class QuestionVerificationService {
+  -config: Config
+  --
+  +verify(language: String, questionList: QuestionList): QuestionVerificationResult
+}
+
+class LearningMaterialGenerationService {
+  -mongodbMaterialDataService: MongodbMaterialDataService
+  -questionService: QuestionService
+  --
+  -generateLearningMaterial(language: String, topic: TopicInfo): String
+}
+
+' --- 生成器與驗證架構 ---
+
+class QuestionGenerators {
+  -generators: Map<String, QuestionGenerator>
+  -questionVerificationService: QuestionVerificationService
+  --
+  +getQuestionGenerator(language: String): QuestionGenerator
+}
+
+interface QuestionGenerator {
+  +generateQuestion(topic: String, level: int): Question
+}
+
+abstract class AbstractCachedQuestionGenerator
+abstract class AsyncQuestionGenerator
+abstract class GAIQuestionGenerator
+
+QuestionGenerator <|.. AbstractCachedQuestionGenerator
+AbstractCachedQuestionGenerator <|-- AsyncQuestionGenerator
+AsyncQuestionGenerator <|-- GAIQuestionGenerator
+
+' --- 資料模型與驗證結果 ---
+
+class QuestionVerificationResult {
+  -passed: List<Boolean>
+  -comments: List<String>
+}
+
+class QuestionList {
+  -questions: List<Question>
+}
+
+class QuizList {
+  -quizzes: List<Quiz>
+}
+
+class UserBean {
+  -userId: String
+  -languageAchievements: Map<String, UserAchievement>
+}
+
+class UserAchievement {
+  -language: String
+  -score: long
+}
+
+' --- 關係定義 ---
+
+' 核心服務相依
+UserService *-- QuestionService
+QuestionService *-- QuestionGenerators
+LearningMaterialGenerationService *-- QuestionService
+
+' 驗證邏輯相依
+QuestionGenerators *-- QuestionVerificationService
+QuestionVerificationService ..> QuestionList : 驗證目標
+QuestionVerificationService ..> QuestionVerificationResult : 產出結果
+
+' 生成器層次與產出
+GAIQuestionGenerator ..> QuestionList : 批量生成題目
+QuestionList o-- Question
+QuizList o-- Quiz
+
+' 使用者資料結構
+UserBean o-- UserAchievement
+
+@enduml

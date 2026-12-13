@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>MindAR 刷卡機 - 陰影佔位版 + 手動輸入</title>
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.13.2/dist/axios.min.js"></script>
+    <!-- 引入 marked.js 用來解析 Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <style>
+      body { margin: 0; overflow: hidden; font-family: "Microsoft JhengHei", sans-serif; }
+
+      /* --- 新增：頂部手動選卡列 --- */
+      #manual-input-bar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        background: rgba(20, 20, 20, 0.85);
+        border-bottom: 2px solid #00FFD8;
+        padding: 10px;
+        box-sizing: border-box;
+        z-index: 1000;
+        display: flex;
+        overflow-x: auto; /* 允許水平滑動 */
+        gap: 10px;
+        white-space: nowrap;
+        /* 隱藏卷軸美化 */
+        scrollbar-width: none; 
+        -ms-overflow-style: none;
+      }
+      #manual-input-bar::-webkit-scrollbar {
+        display: none;
+      }
+      .manual-card {
+        display: inline-block;
+        padding: 8px 15px;
+        background: #333;
+        color: #00FFD8;
+        border: 1px solid #00FFD8;
+        border-radius: 5px;
+        font-size: 14px;
+        font-weight: bold;
+        cursor: pointer;
+        user-select: none;
+        transition: all 0.2s ease;
+      }
+      .manual-card:active {
+        background: #00FFD8;
+        color: #000;
+      }
+
+      /* UI 介面層 */
+      #gui {
+        position: fixed; bottom: 0; left: 0; width: 100%;
+        background: rgba(20, 20, 20, 0.95);
+        padding: 20px 10px; box-sizing: border-box;
+        z-index: 1000; text-align: center;
+        border-top: 3px solid #4CAF50;
+      }
+
+      .hint { color: #aaa; font-size: 14px; margin-bottom: 15px; }
+
+      /* 卡片序列容器 */
+      #slot-container {
+        display: flex; justify-content: center; gap: 10px;
+        margin-bottom: 20px; overflow-x: auto; padding-bottom: 5px;
+      }
+
+      /* 陰影佔位符 (預設狀態) */
+      .slot {
+        width: 60px; height: 80px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 2px dashed #666; border-radius: 8px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 14px; font-weight: bold; color: transparent;
+        transition: all 0.3s ease;
+        position: relative;
+      }
+
+      /* 已經刷入卡片的狀態 */
+      .slot.filled {
+        background: #4CAF50;
+        border: 2px solid #fff;
+        color: white;
+        cursor: pointer;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+      }
+
+      /* 提示可點擊刪除的 X */
+      .slot.filled::after {
+        content: "✕"; position: absolute;
+        top: -8px; right: -8px; background: #f44336;
+        color: white; width: 20px; height: 20px;
+        border-radius: 50%; font-size: 12px;
+        line-height: 20px; text-align: center;
+        opacity: 0; transition: opacity 0.2s;
+      }
+      .slot.filled:active::after { opacity: 1; } /* 觸控時顯示 X */
+
+      button {
+        padding: 10px 25px; font-size: 16px; font-weight: bold;
+        background: #00FFD8; color: #000; border: none;
+        border-radius: 5px; cursor: pointer;
+      }
+
+      #flash-overlay {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(76, 175, 80, 0.4); z-index: 999;
+        display: none; pointer-events: none;
+      }
+
+      /* 側邊面板與懸浮按鈕樣式 */
+      #panel-toggle {
+        position: fixed;
+        top: 50%;
+        right: 0;
+        transform: translateY(-50%);
+        background: rgba(0, 255, 216, 0.9);
+        color: #000;
+        padding: 15px 5px;
+        border-radius: 8px 0 0 8px;
+        cursor: pointer;
+        z-index: 1001;
+        font-weight: bold;
+        box-shadow: -2px 0 8px rgba(0,0,0,0.3);
+        writing-mode: vertical-rl;
+        letter-spacing: 2px;
+        font-size: 14px;
+        user-select: none;
+        transition: right 0.3s ease;
+      }
+
+      #side-panel {
+        position: fixed;
+        top: 0;
+        right: -100%;
+        width: 85%;
+        max-width: 400px;
+        height: 100%;
+        background: rgba(30, 30, 30, 0.95);
+        backdrop-filter: blur(5px);
+        color: #fff;
+        box-shadow: -5px 0 15px rgba(0,0,0,0.5);
+        transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        z-index: 1002;
+        display: flex;
+        flex-direction: column;
+      }
+
+      #side-panel.open { right: 0; }
+
+      #panel-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 15px 20px;
+        background: rgba(0, 0, 0, 0.5);
+        border-bottom: 2px solid #00FFD8;
+      }
+
+      #panel-header h2 { margin: 0; font-size: 18px; color: #00FFD8; }
+      #btn-close-panel { background: transparent; color: #fff; font-size: 24px; border: none; padding: 0; cursor: pointer; line-height: 1; }
+
+      #markdown-content {
+        padding: 20px;
+        overflow-y: auto;
+        flex-grow: 1;
+        font-size: 15px;
+        line-height: 1.6;
+      }
+
+      #markdown-content h1, #markdown-content h2, #markdown-content h3 { color: #00FFD8; margin-top: 0; }
+      #markdown-content code { background: #444; padding: 2px 6px; border-radius: 4px; color: #ffeb3b; }
+      #markdown-content pre { background: #222; padding: 10px; border-radius: 5px; overflow-x: auto; }
+      #markdown-content pre code { background: transparent; padding: 0; color: #a5d6ff; }
+      #markdown-content a { color: #4CAF50; }
+    </style>
+  </head>
+  <body>
+    <div id="flash-overlay"></div>
+
+    <!-- 【新增】頂部手動選卡列 (避免擋住掃描區，允許水平滑動) -->
+    <div id="manual-input-bar">
+      <!-- JS 動態生成 12 張卡牌按鈕 -->
+    </div>
+
+    <!-- 懸浮按鈕 -->
+    <div id="panel-toggle">👈 顯示題目</div>
+
+    <!-- 側邊題目面板 -->
+    <div id="side-panel">
+      <div id="panel-header">
+        <h2>題目內容</h2>
+        <button id="btn-close-panel">✕</button>
+      </div>
+      <div id="markdown-content">
+        <p style="color: #aaa; text-align: center;">載入題目中...</p>
+      </div>
+    </div>
+
+    <div id="gui">
+      <div class="hint">請掃描卡片，或點擊上方按鈕 (點擊已掃描卡片可刪除)</div>
+      <div id="slot-container"></div>
+      <button id="btn-execute" onclick="submitAnswer();">執行程式碼</button>
+      <button id="btn-execute-test" onclick="submitTestAnswer();">執行測試程式碼</button>
+    </div>
+
+    <!-- 降低 missTolerance 與 warmupTolerance 避免死鎖 -->
+    <a-scene
+      mindar-image="imageTargetSrc: ../targets.mind; maxTrack: 1; filterMinCF: 0.0001; filterBeta: 0.001; missTolerance: 5; warmupTolerance: 2;"
+      renderer="colorManagement: true;"
+      vr-mode-ui="enabled: false"
+      device-orientation-permission-ui="enabled: false">
+      <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+      <a-entity class="card" data-name="CALL_FUNCTION" mindar-image-target="targetIndex: 0"></a-entity>
+      <a-entity class="card" data-name="CLOSE" mindar-image-target="targetIndex: 1"></a-entity>
+      <a-entity class="card" data-name="DOWN" mindar-image-target="targetIndex: 2"></a-entity>
+      <a-entity class="card" data-name="FUNCTION" mindar-image-target="targetIndex: 3"></a-entity>
+      <a-entity class="card" data-name="IF_ELSE" mindar-image-target="targetIndex: 4"></a-entity>
+      <a-entity class="card" data-name="LEFT" mindar-image-target="targetIndex: 5"></a-entity>
+      <a-entity class="card" data-name="LOOP_2" mindar-image-target="targetIndex: 6"></a-entity>
+      <a-entity class="card" data-name="LOOP_3" mindar-image-target="targetIndex: 7"></a-entity>
+      <a-entity class="card" data-name="LOOP_4" mindar-image-target="targetIndex: 8"></a-entity>
+      <a-entity class="card" data-name="MAGIC" mindar-image-target="targetIndex: 9"></a-entity>
+      <a-entity class="card" data-name="RIGHT" mindar-image-target="targetIndex: 10"></a-entity>
+      <a-entity class="card" data-name="UP" mindar-image-target="targetIndex: 11"></a-entity>
+    </a-scene>
+
+    <script>
+      // 1. 全域變數宣告
+      const SESSION_ID = "{{ session_id }}";
+      let question = null;
+      let TARGET_CARD_COUNT = 0;   
+      let correctAnswers = [];     
+      let sequence = [];
+      let isCooldown = false;
+      let additionalInfo=null;
+
+      const slotContainer = document.getElementById('slot-container');
+      const cardEntities = document.querySelectorAll('.card');
+      const flashOverlay = document.getElementById('flash-overlay');
+      const manualInputBar = document.getElementById('manual-input-bar');
+      
+      const sidePanel = document.getElementById('side-panel');
+      const panelToggle = document.getElementById('panel-toggle');
+      const btnClosePanel = document.getElementById('btn-close-panel');
+      const markdownContent = document.getElementById('markdown-content');
+
+      // 初始化手動輸入選單
+      const availableCards = [
+        "UP", "DOWN", "LEFT", "RIGHT",
+        "IF_ELSE", "LOOP_2", "LOOP_3", "LOOP_4",
+        "FUNCTION", "CALL_FUNCTION", "CLOSE", "MAGIC"
+      ];
+      
+      let inputFromScan=false;
+
+      availableCards.forEach(cardName => {
+        const btn = document.createElement('div');
+        btn.className = 'manual-card';
+        btn.innerText = cardName;
+        btn.addEventListener('click', () => {
+          inputFromScan=false;
+          handleCardInput(cardName); // 點擊時呼叫共用的卡片輸入邏輯
+        });
+        manualInputBar.appendChild(btn);
+      });
+
+      // 初始化：畫出陰影卡槽
+      function initSlots() {
+        slotContainer.innerHTML = '';
+        for (let i = 0; i < TARGET_CARD_COUNT; i++) {
+          const slot = document.createElement('div');
+          slot.className = 'slot';
+          slot.dataset.index = i;
+          slot.addEventListener('click', () => removeCard(i));
+          slotContainer.appendChild(slot);
+        }
+        renderSequence();
+      }
+
+      function renderSequence() {
+        const slots = document.querySelectorAll('.slot');
+        slots.forEach((slot, index) => {
+          if (index < sequence.length) {
+            slot.innerText = sequence[index];
+            slot.classList.add('filled');
+          } else {
+            slot.innerText = "";
+            slot.classList.remove('filled');
+          }
+        });
+      }
+
+      function removeCard(index) {
+        if (index < sequence.length) {
+          sequence.splice(index, 1);
+          renderSequence();
+          isCooldown = false; 
+        }
+      }
+
+      // 【新增】共用的卡片輸入處理邏輯
+      function handleCardInput(cardName) {
+        if (isCooldown) return;
+
+        if (sequence.length >= TARGET_CARD_COUNT) {
+          alert("卡槽已滿！請先刪除錯誤的卡片。");
+          isCooldown = true;
+          setTimeout(() => { isCooldown = false; }, 2000);
+          return;
+        }
+
+        sequence.push(cardName);
+        renderSequence();
+
+        // 畫面閃爍提示成功
+        flashOverlay.style.display = 'block';
+        setTimeout(() => flashOverlay.style.display = 'none', 150);
+
+        // 防連點/防重複掃描冷卻
+        isCooldown = true;
+        setTimeout(() => { isCooldown = false; }, inputFromScan?1200:200);
+      }
+
+      // AR 掃描卡片邏輯 (綁定 handleCardInput)
+      cardEntities.forEach(el => {
+        el.addEventListener("targetFound", () => {
+          const cardName = el.getAttribute('data-name');
+          inputFromScan=true;
+          handleCardInput(cardName);
+        });
+      });
+
+      // 執行按鈕邏輯
+      // document.getElementById('btn-execute').addEventListener('click', () => {
+      //   if (sequence.length < TARGET_CARD_COUNT) {
+      //     alert(`還差 ${TARGET_CARD_COUNT - sequence.length} 張卡片喔！`);
+      //   } else {
+      //     let isAllCorrect = true;
+      //     for (let i = 0; i < TARGET_CARD_COUNT; i++) {
+      //       if (sequence[i] !== correctAnswers[i]) {
+      //         isAllCorrect = false;
+      //         break;
+      //       }
+      //     }
+
+      //     if (isAllCorrect) {
+      //       alert("執行程式序列：\n" + sequence.join(" ➔ ") + "\n\n恭喜！答案完全正確！");
+      //     } else {
+      //       alert("執行程式序列：\n" + sequence.join(" ➔ ") + "\n\n答案有誤，請檢查卡片順序喔！");
+      //     }
+      //   }
+      // });
+
+      // ==========================================
+      // 2. 面板展開/收起與滑動(Swipe)控制邏輯
+      // ==========================================
+      function togglePanel(forceState = null) {
+        if (forceState === 'open' || (!sidePanel.classList.contains('open') && forceState === null)) {
+          sidePanel.classList.add('open');
+          panelToggle.style.right = '-50px'; 
+        } else {
+          sidePanel.classList.remove('open');
+          panelToggle.style.right = '0'; 
+        }
+      }
+
+      panelToggle.addEventListener('click', () => togglePanel('open'));
+      btnClosePanel.addEventListener('click', () => togglePanel('close'));
+
+      let touchStartX = 0;
+      let touchEndX = 0;
+
+      document.addEventListener('touchstart', e => {
+        touchStartX = e.changedTouches[0].screenX;
+      });
+
+      document.addEventListener('touchend', e => {
+        touchEndX = e.changedTouches[0].screenX;
+        handleSwipe();
+      });
+
+      function handleSwipe() {
+        const swipeThreshold = 50; 
+        const edgeThreshold = window.innerWidth - 100; 
+        
+        if (touchEndX < touchStartX - swipeThreshold) {
+          if (touchStartX > edgeThreshold && !sidePanel.classList.contains('open')) {
+            togglePanel('open');
+          }
+        }
+        if (touchEndX > touchStartX + swipeThreshold) {
+          if (sidePanel.classList.contains('open')) {
+            togglePanel('close');
+          }
+        }
+      }
+
+      // ==========================================
+      // 3. 啟動流程：Fetch 資料並渲染 Markdown
+      // ==========================================
+      axios.get("/question/session_id/" + SESSION_ID)
+        .then(response => {
+          question = response.data;
+          console.log("取得的題目:", question);
+          additionalInfo=JSON.parse(question.additional);
+          console.log(additionalInfo);
+          if (question && question.formattedText) {
+            markdownContent.innerHTML = marked.parse(question.formattedText);
+          } else {
+            markdownContent.innerHTML = "<p>目前沒有詳細的題目內容。</p>";
+          }
+
+          if (additionalInfo && additionalInfo.possible_answer && additionalInfo.possible_answer.length > 0) {
+            correctAnswers = additionalInfo.possible_answer;
+          } else {
+            console.warn("未找到 question.answers[0]，使用預設長度");
+            correctAnswers = ["預設1", "預設2", "預設3", "預設4"]; 
+          }
+
+          TARGET_CARD_COUNT = correctAnswers.length;
+          initSlots();
+        })
+        .catch(error => {
+          console.error("API 獲取題目失敗:", error);
+          TARGET_CARD_COUNT = 4;
+          correctAnswers = ["上", "下", "左", "右"];
+          markdownContent.innerHTML = "<p style='color:red;'>無法取得題目資料，請檢查網路或 API 狀態。</p>";
+          initSlots();
+        });
+
+        function submitAnswer() {
+          const stack = [];
+          const mapped = [];
+          for (const card of sequence) {
+            if (card === 'LOOP_2' || card === 'LOOP_3' || card === 'LOOP_4') {
+              mapped.push(card.replace('LOOP_', 'LOOP_START_'));
+              stack.push('LOOP');
+            } else if (card === 'FUNCTION') {
+              mapped.push('FUNCTION_START');
+              stack.push('FUNCTION');
+            } else if (card === 'CLOSE') {
+              const type = stack.pop();
+              if (type === 'LOOP') {
+                mapped.push('LOOP_END');
+              } else if (type === 'FUNCTION') {
+                mapped.push('FUNCTION_END');
+              } else {
+                mapped.push('CLOSE');
+              }
+            } else {
+              mapped.push(card);
+            }
+          }
+          const answer = mapped.join(",");
+          axios.post("/answer/" + SESSION_ID,  {"answer": answer})
+            .then(response => {
+              console.log("提交答案成功：", response.data);
+              if(!response.data.error){
+                console.log("答案正確！");
+              }else{
+                console.log("答案錯誤！");
+              }
+            })
+            .catch(error => {
+              console.error("提交答案失敗：", error);
+              alert("提交答案失敗！請確認連線。");
+            });
+        }
+
+        function submitTestAnswer(){
+          const stack = [];
+          const mapped = [];
+          sequence=['LEFT', 'UP', 'RIGHT'];
+          for (const card of sequence) {
+            if (card === 'LOOP_2' || card === 'LOOP_3' || card === 'LOOP_4') {
+              mapped.push(card.replace('LOOP_', 'LOOP_START_'));
+              stack.push('LOOP');
+            } else if (card === 'FUNCTION') {
+              mapped.push('FUNCTION_START');
+              stack.push('FUNCTION');
+            } else if (card === 'CLOSE') {
+              const type = stack.pop();
+              if (type === 'LOOP') {
+                mapped.push('LOOP_END');
+              } else if (type === 'FUNCTION') {
+                mapped.push('FUNCTION_END');
+              } else {
+                mapped.push('CLOSE');
+              }
+            } else {
+              mapped.push(card);
+            }
+          }
+          const answer = mapped.join(",");
+          console.log(answer);
+          axios.post("/answer/" + SESSION_ID, {"answer": answer})
+            .then(response => {
+              console.log("提交答案成功：", response.data);
+            })
+            .catch(error => {
+              console.error("提交答案失敗：", error);
+              alert("提交答案失敗！請確認連線。");
+            });
+        }
+    </script>
+  </body>
+</html>

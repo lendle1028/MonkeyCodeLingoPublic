@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>遊戲 Session 產生器</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Axios -->
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+</head>
+<body class="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-100">
+    
+    <!-- Header -->
+    <div class="bg-indigo-600 p-6 text-white text-center">
+      <h1 class="text-2xl font-bold tracking-wide">後臺測試工具</h1>
+      <p class="text-indigo-200 mt-1 text-sm">遊戲 Session 產生器</p>
+    </div>
+
+    <!-- 內容區塊 -->
+    <div class="p-8 space-y-6">
+      
+      <!-- 主題選擇 -->
+      <div class="space-y-2">
+        <label for="topic-select" class="block text-sm font-semibold text-slate-700">
+          選擇主題 (Topic)
+        </label>
+        <select
+          id="topic-select"
+          class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-base rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-3 outline-none transition-shadow"
+        ></select>
+      </div>
+
+      <!-- 等級選擇 -->
+      <div class="space-y-2">
+        <label for="level-select" class="block text-sm font-semibold text-slate-700">
+          選擇等級 (Level)
+        </label>
+        <select
+          id="level-select"
+          class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-base rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-3 outline-none transition-shadow"
+        ></select>
+      </div>
+
+      <!-- 產生按鈕 -->
+      <button
+        id="generate-btn"
+        class="w-full py-4 px-4 mt-4 rounded-xl text-white font-bold text-lg tracking-wide transition-all transform active:scale-95 bg-indigo-600 hover:bg-indigo-700 hover:shadow-md"
+      >
+        產生 Session
+      </button>
+
+      <!-- 分隔線 -->
+      <hr class="border-slate-200 my-6" />
+
+      <!-- 錯誤提示 -->
+      <div
+        id="error-container"
+        class="hidden bg-amber-50 text-amber-800 text-sm p-3 rounded-lg border border-amber-200 text-center mb-4"
+      ></div>
+
+      <!-- Session ID 顯示區塊 (大字顯示) -->
+      <div class="flex flex-col items-center justify-center min-h-[120px] bg-slate-50 rounded-xl border-2 border-dashed border-slate-300 p-6">
+        <span class="text-sm text-slate-500 font-medium mb-2 uppercase tracking-widest">
+          Session ID
+        </span>
+        <span id="session-id-display" class="hidden text-4xl md:text-5xl font-black text-indigo-600 break-all text-center select-all"></span>
+        <span id="session-id-placeholder" class="text-slate-400 text-base">
+          請點擊產生按鈕
+        </span>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // 內建您提供的 JSON 資料
+    const sourceData = [
+      {"language":"monkey","name":"循序邏輯","maxLevel":3,"learningMaterialFile":"./.learning_material/monkey/5b6q5bqP6YKP6Lyv/learning_material.md","learningMaterialGenerated":true},
+      {"language":"monkey","name":"聰明魔法篇：認識「如果就卡」與多步尋寶！","maxLevel":3,"learningMaterialFile":"./.learning_material/monkey/6IGw5piO6a2U5rOV56-H77ya6KqN6K2Y44CM5aaC5p6c5bCx5Y2h44CN6IiH5aSa5q2l5bCL5a-277yB/learning_material.md","learningMaterialGenerated":true},
+      {"language":"monkey","name":"終極迴圈篇：學習「重複魔法」，破解超長途迷宮！","maxLevel":3,"learningMaterialFile":"./.learning_material/monkey/57WC5qW16L-05ZyI56-H77ya5a2457-S44CM6YeN6KSH6a2U5rOV44CN77yM56C06Kej6LaF6ZW36YCU6L-35a6u77yB/learning_material.md","learningMaterialGenerated":true},
+      {"language":"monkey","name":"大師函式篇：打包你的魔法箱，加入「如果就」飛躍挑戰！","maxLevel":3,"learningMaterialFile":"./.learning_material/monkey/5aSn5bir5Ye95byP56-H77ya5omT5YyF5L2g55qE6a2U5rOV566x77yM5Yqg5YWl44CM5aaC5p6c5bCx44CN6aOb6LqN5oyR5oiw77yB/learning_material.md","learningMaterialGenerated":true},
+      {"language":"monkey","name":"終極試煉篇：整合魔法箱、迴圈與智慧跳躍！","maxLevel":3,"learningMaterialFile":"./.learning_material/monkey/57WC5qW16Kmm54WJ56-H77ya5pW05ZCI6a2U5rOV566x44CB6L-05ZyI6IiH5pm65oWn6Lez6LqN77yB/learning_material.md","learningMaterialGenerated":true},
+      {"language":"monkey","name":"進階移動篇：認識回合制，成為多步尋寶大師！","maxLevel":3,"learningMaterialFile":"./.learning_material/monkey/6YCy6ZqO56e75YuV56-H77ya6KqN6K2Y5Zue5ZCI5Yi277yM5oiQ54K65aSa5q2l5bCL5a-25aSn5bir77yB/learning_material.md","learningMaterialGenerated":true}
+    ];
+
+    // 取得 DOM 元素
+    const topicSelect = document.getElementById('topic-select');
+    const levelSelect = document.getElementById('level-select');
+    const generateBtn = document.getElementById('generate-btn');
+    const errorContainer = document.getElementById('error-container');
+    const sessionIdDisplay = document.getElementById('session-id-display');
+    const sessionIdPlaceholder = document.getElementById('session-id-placeholder');
+
+    // 初始化畫面
+    function init() {
+      // 填入主題選單
+      sourceData.forEach(item => {
+        const option = document.createElement('option');
+        option.value = item.name;
+        option.textContent = item.name;
+        topicSelect.appendChild(option);
+      });
+
+      // 初始化等級選單
+      updateLevels();
+    }
+
+    // 根據選擇的主題更新等級選單
+    function updateLevels() {
+      // 清空目前的等級選項
+      levelSelect.innerHTML = '';
+      
+      // 找出目前選擇的主題資料
+      const selectedTopicName = topicSelect.value;
+      const currentTopicData = sourceData.find(item => item.name === selectedTopicName) || sourceData[0];
+
+      // 產生 1 到 maxLevel 的選項
+      for (let i = 1; i <= currentTopicData.maxLevel; i++) {
+        const option = document.createElement('option');
+        option.value = i;
+        option.textContent = `Level ${i}`;
+        levelSelect.appendChild(option);
+      }
+
+      // 重置結果顯示區
+      resetDisplay();
+    }
+
+    // 隱藏錯誤與結果，恢復初始狀態
+    function resetDisplay() {
+      errorContainer.classList.add('hidden');
+      sessionIdDisplay.classList.add('hidden');
+      sessionIdPlaceholder.classList.remove('hidden');
+      sessionIdDisplay.textContent = '';
+      errorContainer.textContent = '';
+    }
+
+    // 綁定事件監聽器
+    topicSelect.addEventListener('change', updateLevels);
+    levelSelect.addEventListener('change', resetDisplay);
+
+    generateBtn.addEventListener('click', async () => {
+      // 準備發送 API 前的狀態重置
+      resetDisplay();
+      
+      // 設定按鈕為 Loading 狀態
+      generateBtn.disabled = true;
+      generateBtn.textContent = '產生中...';
+      generateBtn.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
+      generateBtn.classList.add('bg-indigo-400', 'cursor-not-allowed');
+
+      const selectedTopic = topicSelect.value;
+      const selectedLevel = levelSelect.value;
+
+      try {
+        // 確保 topic 內的特殊字元（如冒號、括號等）被正確編碼
+        const encodedTopic = encodeURIComponent(selectedTopic);
+        const url = `/question/topic/${encodedTopic}/level/${selectedLevel}`;
+        
+        // 使用 axios 呼叫 API
+        const response = await axios.get(url);
+        
+        if (response.data && response.data.session_id) {
+          sessionIdDisplay.textContent = response.data.session_id;
+        } else {
+          throw new Error("API 回傳的資料中找不到 session_id 欄位");
+        }
+      } catch (err) {
+        console.error("API 呼叫錯誤:", err);
+        // ⚠️ 測試環境 fallback：
+        // 因為在此預覽環境直接呼叫 /question/... 會找不到該 API，
+        // 為了讓您看到大字顯示的效果，遇到錯誤時產生一組假的 ID。
+        errorContainer.textContent = "注意：無法連線至實際 API，以下為預覽用的模擬 Session ID。";
+        errorContainer.classList.remove('hidden');
+        
+        sessionIdDisplay.textContent = "TEST-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+      } finally {
+        // 顯示 Session ID，隱藏 Placeholder
+        sessionIdPlaceholder.classList.add('hidden');
+        sessionIdDisplay.classList.remove('hidden');
+
+        // 恢復按鈕狀態
+        generateBtn.disabled = false;
+        generateBtn.textContent = '產生 Session';
+        generateBtn.classList.remove('bg-indigo-400', 'cursor-not-allowed');
+        generateBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
+      }
+    });
+
+    // 執行初始化
+    init();
+  </script>
+</body>
+</html>

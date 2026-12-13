@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MindAR 刷卡機 - 陰影佔位版</title>
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.13.2/dist/axios.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
+    
+    <style>
+      body { margin: 0; overflow: hidden; font-family: "Microsoft JhengHei", sans-serif; }
+
+      /* UI 介面層 */
+      #gui {
+        position: fixed; bottom: 0; left: 0; width: 100%;
+        background: rgba(20, 20, 20, 0.95);
+        padding: 20px 10px; box-sizing: border-box;
+        z-index: 1000; text-align: center;
+        border-top: 3px solid #4CAF50;
+      }
+
+      .hint { color: #aaa; font-size: 14px; margin-bottom: 15px; }
+
+      /* 卡片序列容器 */
+      #slot-container {
+        display: flex; justify-content: center; gap: 10px;
+        margin-bottom: 20px; overflow-x: auto; padding-bottom: 5px;
+      }
+
+      /* 陰影佔位符 (預設狀態) */
+      .slot {
+        width: 60px; height: 80px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 2px dashed #666; border-radius: 8px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 14px; font-weight: bold; color: transparent;
+        transition: all 0.3s ease;
+        position: relative;
+      }
+
+      /* 已經刷入卡片的狀態 */
+      .slot.filled {
+        background: #4CAF50;
+        border: 2px solid #fff;
+        color: white;
+        cursor: pointer;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+      }
+
+      /* 提示可點擊刪除的 X */
+      .slot.filled::after {
+        content: "✕"; position: absolute;
+        top: -8px; right: -8px; background: #f44336;
+        color: white; width: 20px; height: 20px;
+        border-radius: 50%; font-size: 12px;
+        line-height: 20px; text-align: center;
+        opacity: 0; transition: opacity 0.2s;
+      }
+      .slot.filled:active::after { opacity: 1; } /* 觸控時顯示 X */
+
+      button {
+        padding: 10px 25px; font-size: 16px; font-weight: bold;
+        background: #00FFD8; color: #000; border: none;
+        border-radius: 5px; cursor: pointer;
+      }
+
+      #flash-overlay {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(76, 175, 80, 0.4); z-index: 999;
+        display: none; pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <script>eruda.init();</script>
+    <!-- 將原本分散的 Script 移除，統一放置在底部以確保 DOM 載入完畢與非同步流程正確 -->
+    <div id="flash-overlay"></div>
+
+    <div id="gui">
+      <div class="hint">請掃描卡片 (點擊下方已掃描的卡片可刪除)</div>
+      <div id="slot-container"></div>
+      <button id="btn-execute">執行程式碼</button>
+    </div>
+
+    <a-scene
+      mindar-image="imageTargetSrc: ./targets.mind; maxTrack: 1; filterMinCF: 0.0001; filterBeta: 0.001; missTolerance: 20;"
+      vr-mode-ui="enabled: false"
+      device-orientation-permission-ui="enabled: false">
+      <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+      <a-entity class="card" data-name="UP" mindar-image-target="targetIndex: 0"></a-entity>
+      <a-entity class="card" data-name="DOWN" mindar-image-target="targetIndex: 1"></a-entity>
+      <a-entity class="card" data-name="FUNCTION" mindar-image-target="targetIndex: 2"></a-entity>
+      <a-entity class="card" data-name="RIGHT" mindar-image-target="targetIndex: 3"></a-entity>
+      <a-entity class="card" data-name="MAGIC" mindar-image-target="targetIndex: 4"></a-entity>
+      <a-entity class="card" data-name="LEFT" mindar-image-target="targetIndex: 5"></a-entity>
+      <a-entity class="card" data-name="IF_ELSE" mindar-image-target="targetIndex: 6"></a-entity>
+      <a-entity class="card" data-name="LOOP_4" mindar-image-target="targetIndex: 7"></a-entity>
+      <a-entity class="card" data-name="LOOP_2" mindar-image-target="targetIndex: 8"></a-entity>
+      <a-entity class="card" data-name="LOOP_3" mindar-image-target="targetIndex: 9"></a-entity>
+      <a-entity class="card" data-name="CLOSE" mindar-image-target="targetIndex: 10"></a-entity>
+    </a-scene>
+
+    <script>
+      // 1. 全域變數宣告
+      const SESSION_ID = "{{ session_id }}";
+      let question = null;
+      let TARGET_CARD_COUNT = 0;   // ★ 改為動態指派
+      let correctAnswers = [];     // ★ 儲存正確答案陣列
+      let sequence = [];
+      let isCooldown = false;
+      let additionalInfo=null;
+
+      const slotContainer = document.getElementById('slot-container');
+      const cardEntities = document.querySelectorAll('.card');
+      const flashOverlay = document.getElementById('flash-overlay');
+
+      // 初始化：畫出陰影卡槽
+      function initSlots() {
+        slotContainer.innerHTML = '';
+        for (let i = 0; i < TARGET_CARD_COUNT; i++) {
+          const slot = document.createElement('div');
+          slot.className = 'slot';
+          slot.dataset.index = i;
+
+          // 綁定點擊刪除事件
+          slot.addEventListener('click', () => removeCard(i));
+          slotContainer.appendChild(slot);
+        }
+        renderSequence();
+      }
+
+      // 將陣列內容渲染到卡槽上
+      function renderSequence() {
+        const slots = document.querySelectorAll('.slot');
+        slots.forEach((slot, index) => {
+          if (index < sequence.length) {
+            // 已有卡片：顯示內容
+            slot.innerText = sequence[index];
+            slot.classList.add('filled');
+          } else {
+            // 沒有卡片：變回陰影
+            slot.innerText = "";
+            slot.classList.remove('filled');
+          }
+        });
+      }
+
+      // 刪除卡片邏輯
+      function removeCard(index) {
+        if (index < sequence.length) {
+          sequence.splice(index, 1); // 刪除該位置的卡片，後面的自動遞補
+          renderSequence();
+        }
+      }
+
+      // 掃描卡片邏輯
+      cardEntities.forEach(el => {
+        el.addEventListener("targetFound", () => {
+          console.log("targetFound");
+          if (isCooldown) return;
+
+          // 若卡槽已滿，拒絕加入
+          if (sequence.length >= TARGET_CARD_COUNT) {
+            alert("卡槽已滿！請先刪除錯誤的卡片。");
+            isCooldown = true;
+            setTimeout(() => { isCooldown = false; }, 2000);
+            return;
+          }
+
+          const cardName = el.getAttribute('data-name');
+          sequence.push(cardName);
+          renderSequence();
+
+          // 掃描成功特效
+          flashOverlay.style.display = 'block';
+          setTimeout(() => flashOverlay.style.display = 'none', 150);
+
+          isCooldown = true;
+          setTimeout(() => { isCooldown = false; }, 1200);
+        });
+      });
+
+      // 執行按鈕邏輯
+      document.getElementById('btn-execute').addEventListener('click', () => {
+        if (sequence.length < TARGET_CARD_COUNT) {
+          alert(`還差 ${TARGET_CARD_COUNT - sequence.length} 張卡片喔！`);
+        } else {
+          // ★ 這裡利用存下來的 correctAnswers 陣列進行答案比對
+          let isAllCorrect = true;
+          for (let i = 0; i < TARGET_CARD_COUNT; i++) {
+            if (sequence[i] !== correctAnswers[i]) {
+              isAllCorrect = false;
+              break;
+            }
+          }
+
+          if (isAllCorrect) {
+            alert("執行程式序列：\n" + sequence.join(" ➔ ") + "\n\n恭喜！答案完全正確！");
+          } else {
+            alert("執行程式序列：\n" + sequence.join(" ➔ ") + "\n\n答案有誤，請檢查卡片順序喔！");
+          }
+        }
+      });
+
+      // ==========================================
+      // 2. 啟動流程：先 Fetch 資料，再動態初始化 UI
+      // ==========================================
+      axios.get("/question/session_id/" + SESSION_ID)
+        .then(response => {
+          question = response.data;
+          console.log("取得的題目123:", question);
+          additionalInfo=JSON.parse(question.additional);
+          console.log(additionalInfo);
+
+          // 確認資料結構存在，並處理正確答案字串
+          if (question && question.answers && question.answers.length > 0) {
+            // ★ 用 "," 分隔字串，取得正確答案陣列
+            correctAnswers = question.answers[0].split(",");
+          } else {
+            console.warn("未找到 question.answers[0]，使用預設長度");
+            // 預防資料出錯的 fallback
+            correctAnswers = ["預設1", "預設2", "預設3", "預設4"]; 
+          }
+
+          // ★ 以陣列長度決定 TARGET_CARD_COUNT
+          TARGET_CARD_COUNT = correctAnswers.length;
+          console.log("答案陣列:", correctAnswers);
+          console.log("目標卡片數設定為:", TARGET_CARD_COUNT);
+
+          // ★ 確保取得資料且算出目標總數後，才初始化卡槽
+          initSlots();
+        })
+        .catch(error => {
+          console.error("API 獲取題目失敗:", error);
+          // 如果發生網路錯誤，也提供一個預設的卡槽數讓程式不至於報錯當機
+          TARGET_CARD_COUNT = 4;
+          correctAnswers = ["上", "下", "左", "右"];
+          initSlots();
+        });
+
+    </script>
+  </body>
+</html>

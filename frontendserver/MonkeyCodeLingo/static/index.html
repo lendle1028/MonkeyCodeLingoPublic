@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>加入遊戲</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.13.2/dist/axios.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Varela+Round&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Varela Round', sans-serif;
+            background-color: #E0F2FE; /* 柔和的粉藍色 */
+            /* 移除原本的點點背景，改用簡單的柔和漸層增加質感 */
+            background-image: linear-gradient(135deg, #E0F2FE 0%, #BAE6FD 100%);
+            margin: 0;
+            overflow: hidden; /* Prevent scrolling bounce on mobile */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        h1 {
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 700;
+            color: #6D4C41; /* 柔和的深巧克力色，取代原本刺眼的深色 */
+        }
+
+        .pin-input {
+            width: 3.5rem;
+            height: 4.5rem;
+            font-size: 2.5rem;
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 600;
+            text-align: center;
+            border: 4px solid transparent;
+            border-radius: 1.25rem;
+            background-color: white;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+            transition: all 0.2s ease-in-out;
+            caret-color: transparent; /* Hide default cursor */
+            color: white;
+        }
+
+        /* 柔和粉彩版的四色，降低投影時的色差與刺眼感 */
+        .input-1 { border-color: #FF9B9B; background-color: #FF9B9B; } /* 柔和粉紅 */
+        .input-2 { border-color: #8ECAE6; background-color: #8ECAE6; } /* 柔和粉藍 */
+        .input-3 { border-color: #FFD166; background-color: #FFD166; } /* 柔和粉黃 */
+        .input-4 { border-color: #A7D7C5; background-color: #A7D7C5; } /* 柔和粉綠 */
+
+        .pin-input:focus {
+            outline: none;
+            transform: scale(1.08);
+            box-shadow: 0 10px 20px -5px rgba(109, 76, 65, 0.15);
+            background-color: white;
+            color: #6D4C41;
+        }
+        
+        .pin-input.has-value {
+             background-color: white;
+             color: #6D4C41;
+        }
+
+        /* Keep border color on focus/value to show which slot it is */
+        .input-1:focus, .input-1.has-value { border-color: #FF9B9B; }
+        .input-2:focus, .input-2.has-value { border-color: #8ECAE6; }
+        .input-3:focus, .input-3.has-value { border-color: #FFD166; }
+        .input-4:focus, .input-4.has-value { border-color: #A7D7C5; }
+
+        .enter-btn {
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 600;
+            background-color: #3B82F6; /* 柔和的藍色 */
+            color: white;
+            transition: all 0.1s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 6px 0 #2563EB; /* 更深的藍色陰影 */
+            position: relative;
+            top: 0;
+        }
+
+        .enter-btn:active:not(:disabled) {
+            top: 6px;
+            box-shadow: 0 0px 0 #2563EB;
+        }
+
+        .enter-btn:disabled {
+            background-color: #93C5FD; /* 禁用的淺藍色 */
+            box-shadow: 0 6px 0 #60A5FA;
+            cursor: not-allowed;
+            opacity: 0.8;
+            color: #EFF6FF;
+        }
+
+        /* Placeholder styles to show shapes if wanted, but text is clearer */
+        .shape-placeholder::placeholder {
+            opacity: 0.5;
+            color: white;
+        }
+
+        @media (min-width: 640px) {
+            .pin-input {
+                width: 4.5rem;
+                height: 5.5rem;
+                font-size: 3rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="w-full max-w-md p-8 bg-[#FFFCF8] rounded-[2.5rem] shadow-xl mx-4 relative overflow-hidden">
+        
+        <!-- Decorative blob top right -->
+        <div class="absolute -top-10 -right-10 w-40 h-40 bg-[#FFD166] rounded-full opacity-20 blur-2xl pointer-events-none"></div>
+        <!-- Decorative blob bottom left -->
+        <div class="absolute -bottom-10 -left-10 w-40 h-40 bg-[#A7D7C5] rounded-full opacity-20 blur-2xl pointer-events-none"></div>
+
+        <div class="relative z-10 flex flex-col items-center">
+            
+            <!-- Logo area -->
+            <div class="mb-8 text-center flex flex-col items-center">
+                <!-- 使用您喜歡的圓潤字體圖片 -->
+                <img src="monkeylogo.png" alt="猴子之神" class="w-64 sm:w-72 mb-2 rounded-2xl shadow-sm object-cover" style="height: 100px; mix-blend-mode: multiply;" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgZmlsbD0iI2RkZCIvPjx0ZXh0IHg9IjUwIiB5PSI1MCIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGFsaWdubWVudC1iYXNlbGluZT0ibWlkZGxlIj5Mb2dvPC90ZXh0Pjwvc3ZnPg=='">
+                <p class="text-[#1E3A8A] text-xl font-bold tracking-wider mt-2">Monkey CodeLingo</p>
+            </div>
+
+            <!-- PIN Input Area -->
+            <div class="flex gap-2 sm:gap-4 mb-8" id="pin-container">
+                <!-- Inputs use number type but we manage it via JS to enforce single digit -->
+                <input id="k1" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-input input-1" data-index="0" placeholder="▲" autocomplete="off" autofocus>
+                <input id="k2" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-input input-2" data-index="1" placeholder="◆" autocomplete="off">
+                <input id="k3" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-input input-3" data-index="2" placeholder="●" autocomplete="off">
+                <input id="k4" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-input input-4" data-index="3" placeholder="■" autocomplete="off">
+            </div>
+
+            <!-- Error message container (hidden by default) -->
+            <div id="error-message" class="text-red-500 font-bold mb-4 h-6 text-sm opacity-0 transition-opacity duration-200">
+                請輸入完整的 4 位數號碼
+            </div>
+
+            <!-- Join Button -->
+            <button id="join-btn" class="enter-btn w-full py-4 rounded-xl text-2xl tracking-wider uppercase disabled" disabled>
+                加入遊戲
+            </button>
+            
+            <!-- Loading indicator (hidden by default) -->
+            <div id="loading" class="hidden mt-4">
+                <div class="animate-spin rounded-full h-8 w-8 border-b-4 border-purple-600"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Feedback Modal (Success) -->
+    <div id="modal" class="fixed inset-0 bg-black bg-opacity-30 z-50 hidden flex justify-center items-center backdrop-blur-sm">
+        <div class="bg-[#FFFCF8] p-8 rounded-[2.5rem] shadow-2xl max-w-sm w-11/12 text-center transform scale-95 transition-transform duration-300" id="modal-content">
+            <div class="text-6xl mb-4">🐵</div>
+            <h2 class="text-3xl font-bold font-['Fredoka'] text-[#1E3A8A] mb-2">加入成功！</h2>
+            <p class="text-[#3B82F6] mb-8 font-bold text-lg" id="modal-pin-text">遊戲代碼: ----</p>
+            <p class="text-gray-500 text-sm mb-4 animate-pulse">即將自動進入遊戲...</p>
+            <!-- 保留按鈕，但在自動跳轉的情境下使用者可能來不及按 -->
+            <button id="close-modal" class="font-['Fredoka'] font-semibold w-full py-4 rounded-2xl text-xl text-white relative transition-all duration-100" style="background-color: #3B82F6; box-shadow: 0 6px 0 #2563EB;">
+                準備開始！
+            </button>
+        </div>
+    </div>
+
+    <!-- Error Modal (Not Found) -->
+    <div id="error-modal" class="fixed inset-0 bg-black bg-opacity-30 z-50 hidden flex justify-center items-center backdrop-blur-sm">
+        <div class="bg-[#FFFCF8] p-8 rounded-[2.5rem] shadow-2xl max-w-sm w-11/12 text-center transform scale-95 transition-transform duration-300" id="error-modal-content">
+            <div class="text-6xl mb-4">🙈</div>
+            <h2 class="text-3xl font-bold font-['Fredoka'] text-[#EF4444] mb-2">錯誤</h2>
+            <p class="text-[#6D4C41] mb-8 font-bold text-lg">沒有這場遊戲</p>
+            <button id="close-error-modal" class="font-['Fredoka'] font-semibold w-full py-4 rounded-2xl text-xl text-white relative transition-all duration-100" style="background-color: #EF4444; box-shadow: 0 6px 0 #B91C1C;">
+                重新輸入
+            </button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const inputs = document.querySelectorAll('.pin-input');
+            const joinBtn = document.getElementById('join-btn');
+            const errorMessage = document.getElementById('error-message');
+            
+            // 成功 Modal 元件
+            const modal = document.getElementById('modal');
+            const modalContent = document.getElementById('modal-content');
+            const closeModal = document.getElementById('close-modal');
+            const modalPinText = document.getElementById('modal-pin-text');
+            
+            // 錯誤 Modal 元件
+            const errorModal = document.getElementById('error-modal');
+            const errorModalContent = document.getElementById('error-modal-content');
+            const closeErrorModal = document.getElementById('close-error-modal');
+            
+            const loading = document.getElementById('loading');
+
+            // 確保第一個輸入框立刻獲得焦點
+            inputs[0].focus();
+            // 在某些手機瀏覽器上可能需要稍微延遲才能觸發虛擬鍵盤
+            setTimeout(() => inputs[0].focus(), 100);
+
+            inputs.forEach((input, index) => {
+                
+                // Handle Keydown (for Backspace navigation)
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Backspace') {
+                        // If current input is empty and we press backspace, go to previous
+                        if (input.value === '' && index > 0) {
+                            inputs[index - 1].focus();
+                        }
+                    } else if (e.key === 'ArrowLeft' && index > 0) {
+                        inputs[index - 1].focus();
+                    } else if (e.key === 'ArrowRight' && index < inputs.length - 1) {
+                        inputs[index + 1].focus();
+                    }
+                });
+
+                // Handle Input (typing)
+                input.addEventListener('input', (e) => {
+                    // Ensure only numbers are entered
+                    input.value = input.value.replace(/[^0-9]/g, '');
+
+                    updateInputStyle(input);
+                    checkAllFilled();
+
+                    // Auto-advance to next input if a digit was entered
+                    if (input.value !== '' && index < inputs.length - 1) {
+                        inputs[index + 1].focus();
+                    }
+                });
+
+                // Handle Focus styling
+                input.addEventListener('focus', () => {
+                    // Select text on focus for easy replacement
+                    input.select();
+                });
+            });
+
+            function updateInputStyle(input) {
+                if (input.value !== '') {
+                    input.classList.add('has-value');
+                } else {
+                    input.classList.remove('has-value');
+                }
+            }
+
+            function checkAllFilled() {
+                let allFilled = true;
+                inputs.forEach(input => {
+                    if (input.value === '') {
+                        allFilled = false;
+                    }
+                });
+
+                if (allFilled) {
+                    joinBtn.disabled = false;
+                    errorMessage.classList.remove('opacity-100');
+                    errorMessage.classList.add('opacity-0');
+                } else {
+                    joinBtn.disabled = true;
+                }
+            }
+
+            function getPin() {
+                let pin = '';
+                inputs.forEach(input => pin += input.value);
+                return pin;
+            }
+
+            // 清空輸入框的共用函式
+            function resetInputs() {
+                inputs.forEach(input => {
+                    input.value = '';
+                    updateInputStyle(input);
+                });
+                checkAllFilled();
+                inputs[0].focus();
+            }
+
+            function joinGame() {
+                const pin = getPin();
+                if (pin.length !== 4) {
+                    errorMessage.classList.remove('opacity-0');
+                    errorMessage.classList.add('opacity-100');
+                    // Shake animation for error
+                    document.getElementById('pin-container').classList.add('animate-pulse');
+                    setTimeout(() => document.getElementById('pin-container').classList.remove('animate-pulse'), 500);
+                    return;
+                }
+
+                // Simulate network request
+                joinBtn.style.display = 'none';
+                loading.classList.remove('hidden');
+                loading.classList.add('flex', 'justify-center');
+                
+                axios.get('/isSessionIdValid/session_id/'+pin)
+                    .then(response => {
+                        loading.classList.add('hidden');
+                        loading.classList.remove('flex', 'justify-center');
+                        joinBtn.style.display = 'block';
+                        
+                        // 若遊戲存在
+                        if(response.data == true) {
+                            // Show success modal
+                            modalPinText.textContent = `遊戲代碼: ${pin}`;
+                            modal.classList.remove('hidden');
+                            setTimeout(() => {
+                                modalContent.classList.remove('scale-95');
+                                modalContent.classList.add('scale-100');
+                            }, 50);
+
+                            // 1秒後自動加入遊戲 (不需等待使用者點擊)
+                            setTimeout(() => {
+                                window.location.href = "/game/" + pin;
+                            }, 1000);
+                        } 
+                        // 若遊戲不存在
+                        else if (response.data == false) {
+                            errorModal.classList.remove('hidden');
+                            setTimeout(() => {
+                                errorModalContent.classList.remove('scale-95');
+                                errorModalContent.classList.add('scale-100');
+                            }, 50);
+                        }
+                    })
+                    .catch(error => {
+                        // 處理網路錯誤等例外狀況
+                        loading.classList.add('hidden');
+                        loading.classList.remove('flex', 'justify-center');
+                        joinBtn.style.display = 'block';
+                        alert("網路連線發生錯誤，請稍後再試！");
+                    });
+            }
+
+            joinBtn.addEventListener('click', joinGame);
+
+            // 成功對話窗的按鈕 (保留供使用者提早點擊)
+            closeModal.addEventListener('click', () => {
+                const pin = getPin();
+                window.location.href="/game/"+pin;
+            });
+
+            // 錯誤對話窗的「重新輸入」按鈕
+            closeErrorModal.addEventListener('click', () => {
+                closeErrorModal.style.top = '6px';
+                closeErrorModal.style.boxShadow = '0 0px 0 #B91C1C';
+                
+                setTimeout(() => {
+                    closeErrorModal.style.top = '0';
+                    closeErrorModal.style.boxShadow = '0 6px 0 #B91C1C';
+                    
+                    errorModalContent.classList.remove('scale-100');
+                    errorModalContent.classList.add('scale-95');
+                    setTimeout(() => {
+                        errorModal.classList.add('hidden');
+                        // 關閉錯誤視窗後，清空輸入框並聚焦第一格
+                        resetInputs();
+                    }, 300);
+                }, 100);
+            });
+            
+            // Allow pressing Enter to submit if button is enabled
+             document.addEventListener('keypress', (e) => {
+                // 確保沒有彈出視窗時才允許 Enter 提交
+                if (e.key === 'Enter' && !joinBtn.disabled && modal.classList.contains('hidden') && errorModal.classList.contains('hidden')) {
+                    joinGame();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
